@@ -4,7 +4,8 @@ import streamlit as st
 from config     import OR_TEXT_IMAGE_KEY, OR_VIDEO_KEY
 from text_gen   import generate_tagline, generate_blog, generate_social_posts
 from image_gen  import generate_image
-from video_gen  import generate_video
+from voice_gen  import generate_voice
+from video_gen  import generate_video, merge_audio_video
 from utils      import missing_keys
 
 # ── Page config ───────────────────────────────────────────────────────────────
@@ -20,7 +21,7 @@ with st.sidebar:
     tone     = st.selectbox("Brand Tone", ["Premium", "Playful", "Eco", "Modern", "Luxury", "Minimal"])
     generate = st.button("✨ Generate Campaign", type="primary", use_container_width=True)
     st.divider()
-    st.caption("Powered by OpenRouter")
+    st.caption("Powered by OpenRouter + Pollinations + Edge TTS")
 
 # ── Missing-key warning ───────────────────────────────────────────────────────
 absent = missing_keys(
@@ -49,7 +50,7 @@ if absent:
 left, right = st.columns(2, gap="large")
 
 # ── Step 1 — Campaign Tagline ─────────────────────────────────────────────────
-with st.spinner("Step 1/5 — Generating tagline…"):
+with st.spinner("Step 1/6 — Generating tagline…"):
     try:
         tagline: str = generate_tagline(product, audience, tone)
     except Exception as exc:
@@ -57,7 +58,7 @@ with st.spinner("Step 1/5 — Generating tagline…"):
         st.stop()
 
 # ── Step 2 — Blog Introduction ────────────────────────────────────────────────
-with st.spinner("Step 2/5 — Writing blog introduction…"):
+with st.spinner("Step 2/6 — Writing blog introduction…"):
     try:
         blog: str = generate_blog(product, audience, tone, tagline)
     except Exception as exc:
@@ -65,7 +66,7 @@ with st.spinner("Step 2/5 — Writing blog introduction…"):
         blog = ""
 
 # ── Step 3 — Social Media Posts ───────────────────────────────────────────────
-with st.spinner("Step 3/5 — Creating social media posts…"):
+with st.spinner("Step 3/6 — Creating social media posts…"):
     try:
         posts: dict = generate_social_posts(product, audience, tone, tagline)
     except Exception as exc:
@@ -73,19 +74,31 @@ with st.spinner("Step 3/5 — Creating social media posts…"):
         posts = {}
 
 # ── Step 4 — Hero Image ───────────────────────────────────────────────────────
-with st.spinner("Step 4/5 — Generating hero image… (~30 s)"):
+with st.spinner("Step 4/6 — Generating hero image… (~30 s)"):
     try:
         image_bytes: bytes = generate_image(product, tagline, tone)
     except Exception as exc:
         st.error(f"❌ Image generation failed: {exc}")
         image_bytes = b""
 
-# ── Step 5 — Promotional Video ────────────────────────────────────────────────
+# ── Step 5 — Voiceover ────────────────────────────────────────────────────────
+with st.spinner("Step 5/6 — Generating voiceover…"):
+    try:
+        audio_bytes: bytes = generate_voice(product, tagline, tone)
+    except Exception as exc:
+        st.error(f"❌ Voiceover failed: {exc}")
+        audio_bytes = b""
+
+# ── Step 6 — Promotional Video ────────────────────────────────────────────────
 video_bytes: bytes = b""
 if image_bytes:
-    with st.spinner("Step 5/5 — Generating promotional video… (1–5 min)"):
+    with st.spinner("Step 6/6 — Generating promotional video… (1–5 min)"):
         try:
-            video_bytes = generate_video(image_bytes)
+            silent_video = generate_video(image_bytes)
+            if audio_bytes:
+                video_bytes = merge_audio_video(silent_video, audio_bytes)
+            else:
+                video_bytes = silent_video
         except Exception as exc:
             st.error(f"❌ Video generation failed: {exc}")
 
@@ -110,13 +123,18 @@ with left:
         with ig: st.text_area("Instagram", posts.get("instagram", ""), height=180, label_visibility="collapsed")
         with li: st.text_area("LinkedIn",  posts.get("linkedin",  ""), height=140, label_visibility="collapsed")
 
+    # Voiceover preview
+    if audio_bytes:
+        st.subheader("🎙️ Voiceover")
+        st.audio(audio_bytes, format="audio/mp3")
+
 with right:
     # Hero image
     if image_bytes:
         st.subheader("🖼️ Hero Image")
         st.image(image_bytes, use_container_width=True)
 
-    # Promotional video
+    # Promotional video (with audio)
     if video_bytes:
         st.subheader("🎬 Promotional Video")
         st.video(video_bytes)
